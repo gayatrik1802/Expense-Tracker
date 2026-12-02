@@ -66,7 +66,11 @@ test('splitSqlStatements parses updated schema with buckets, triggers, and seed 
   assert.ok(seedStmts.some((s) => s.includes("('Cash', 'cash', 'USD', 0.00, 0.00)")));
 });
 
-test('getPeriodRange calculates week, month, and year SARGable date ranges', () => {
+test('getPeriodRange calculates day, week, month, and year SARGable date ranges', () => {
+  const day = getPeriodRange('day', '2026-12-03');
+  assert.equal(day.startDate, '2026-12-03');
+  assert.equal(day.endDate, '2026-12-04');
+
   const week = getPeriodRange('week', '2026-12-02'); // Wednesday
   assert.equal(week.startDate, '2026-11-30');
   assert.equal(week.endDate, '2026-12-07');
@@ -150,6 +154,19 @@ test('GET /api/health checks bucket column and returns 503 when MySQL is offline
 
 test('GET /api/overview returns week/month/year summary & Needs/Enjoyment/Savings/Other totals', async () => {
   const pool = createMockPool(async (sql) => {
+    if (sql.includes('AS day_date')) {
+      return [[{
+        day_date: '2026-12-02',
+        day_label: 'Wed, Dec 02',
+        money_in: 0,
+        money_spent: 120,
+        saved: 50,
+        needs_total: 80,
+        enjoyment_total: 40,
+        other_total: 0,
+        entry_count: 3
+      }], []];
+    }
     if (sql.includes('AS money_in') && sql.includes('WHERE t.occurred_on >=')) {
       return [[{
         money_in: 5200,
@@ -192,6 +209,8 @@ test('GET /api/overview returns week/month/year summary & Needs/Enjoyment/Saving
     assert.equal(body.summary.savings_total, 950);
     assert.equal(body.summary.other_total, 50);
     assert.equal(body.timeline.length, 1);
+    assert.equal(body.dailyBreakdown.length, 1);
+    assert.equal(body.dailyBreakdown[0].day_date, '2026-12-02');
 
     const postRes = await fetch(`${baseUrl}/api/transactions`, {
       method: 'POST',

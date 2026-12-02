@@ -32,6 +32,7 @@
       </div>
 
       <div class="period-pills" role="group" aria-label="View by period">
+        <button class="period-btn" data-period="day" type="button">Day</button>
         <button class="period-btn" data-period="week" type="button">Week</button>
         <button class="period-btn active" data-period="month" type="button">Month</button>
         <button class="period-btn" data-period="year" type="button">Year</button>
@@ -139,6 +140,7 @@
           <h1 id="periodLabel" class="period-title">—</h1>
         </div>
         <div class="period-nav">
+          <input id="jumpDateInput" class="date-jump-input" type="date" aria-label="Jump to date" title="Pick a date" />
           <button id="btnPrevPeriod" class="icon-btn" type="button" title="Previous">‹</button>
           <button id="btnTodayPeriod" class="btn btn-ghost btn-sm" type="button">Current</button>
           <button id="btnNextPeriod" class="icon-btn" type="button" title="Next">›</button>
@@ -261,7 +263,16 @@
         </form>
       </div>
 
-      <!-- Timeline Breakdown (Week-wise / Month-wise / Year-wise) -->
+      <!-- Day-Wise Spending Card -->
+      <div class="card">
+        <div class="card-head">
+          <h2>Day-Wise Spending</h2>
+          <span class="hint-text">Daily totals in this period · click a day to inspect it</span>
+        </div>
+        <div id="dailyList" class="daily-list"></div>
+      </div>
+
+      <!-- Timeline Breakdown (Day-wise / Week-wise / Month-wise / Year-wise) -->
       <div class="card">
         <div class="card-head">
           <h2 id="timelineTitle">Month-by-Month Breakdown</h2>

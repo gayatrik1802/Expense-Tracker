@@ -66,7 +66,9 @@ async function apiFetch(url, options = {}) {
 
 function shiftRefDate(direction) {
   const d = new Date(`${state.refDate}T00:00:00Z`);
-  if (state.period === 'week') {
+  if (state.period === 'day') {
+    d.setUTCDate(d.getUTCDate() + direction);
+  } else if (state.period === 'week') {
     d.setUTCDate(d.getUTCDate() + direction * 7);
   } else if (state.period === 'year') {
     d.setUTCFullYear(d.getUTCFullYear() + direction);
@@ -222,8 +224,9 @@ function updateContentBoxes(range, summary, byCategory, pcts) {
 
 async function refreshTracker() {
   if (!state.dbReady) return;
+  document.getElementById('jumpDateInput').value = state.refDate;
   const overview = await apiFetch(`/api/overview?period=${state.period}&refDate=${state.refDate}`);
-  const { range, summary, timeline, byCategory } = overview;
+  const { range, summary, timeline, byCategory, dailyBreakdown } = overview;
 
   document.getElementById('periodLabel').textContent = range.label;
   document.getElementById('kpiIncome').textContent = fmtMoney(summary.money_in);
@@ -278,11 +281,14 @@ async function refreshTracker() {
   await refreshSituatedQuote(summary);
 
   const titles = {
+    day: 'Day-by-Day Breakdown',
     week: 'Week-by-Week Breakdown',
     month: 'Month-by-Month Breakdown',
     year: 'Year-by-Year Breakdown'
   };
   document.getElementById('timelineTitle').textContent = titles[state.period];
+
+  renderDailyList(dailyBreakdown || []);
 
   document.getElementById('timelineBody').innerHTML =
     timeline
@@ -301,6 +307,51 @@ async function refreshTracker() {
       .join('') || '<tr><td colspan="7" class="hint-text">No entries yet.</td></tr>';
 
   await loadEntries(false, range);
+}
+
+function renderDailyList(days) {
+  const list = document.getElementById('dailyList');
+  if (!days.length) {
+    list.innerHTML = '<div class="hint-text">No entries logged in this period yet.</div>';
+    return;
+  }
+
+  const maxTotal = Math.max(
+    ...days.map((d) => Number(d.needs_total || 0) + Number(d.enjoyment_total || 0) + Number(d.saved || 0) + Number(d.other_total || 0)),
+    1
+  );
+
+  list.innerHTML = days
+    .map((d) => {
+      const needs = Number(d.needs_total || 0);
+      const enjoy = Number(d.enjoyment_total || 0);
+      const saved = Number(d.saved || 0);
+      const other = Number(d.other_total || 0);
+      const wNeeds = Math.round((needs / maxTotal) * 100);
+      const wEnjoy = Math.round((enjoy / maxTotal) * 100);
+      const wSaved = Math.round((saved / maxTotal) * 100);
+      const wOther = Math.round((other / maxTotal) * 100);
+
+      return `
+        <button class="daily-row" type="button" data-jump-day="${escapeHtml(d.day_date)}" title="View ${escapeHtml(d.day_date)}">
+          <div class="daily-date-col">
+            <span class="daily-label">${escapeHtml(d.day_label)}</span>
+            <span class="daily-count">${d.entry_count} ${d.entry_count === 1 ? 'entry' : 'entries'}</span>
+          </div>
+          <div class="daily-bar-track">
+            <div class="daily-bar-seg seg-needs" style="width:${wNeeds}%"></div>
+            <div class="daily-bar-seg seg-enjoy" style="width:${wEnjoy}%"></div>
+            <div class="daily-bar-seg seg-savings" style="width:${wSaved}%"></div>
+            <div class="daily-bar-seg seg-other" style="width:${wOther}%"></div>
+          </div>
+          <div class="daily-nums">
+            ${Number(d.money_in) > 0 ? `<span class="pos">+${fmtMoney(d.money_in)}</span>` : ''}
+            <span class="neg">-${fmtMoney(d.money_spent)}</span>
+            ${saved > 0 ? `<span class="purple">${fmtMoney(saved)} saved</span>` : ''}
+          </div>
+        </button>`;
+    })
+    .join('');
 }
 
 async function loadEntries(append = false, rangeOverride = null) {
@@ -429,6 +480,23 @@ function setupEvents() {
   });
   document.getElementById('btnTodayPeriod').addEventListener('click', () => {
     state.refDate = new Date().toISOString().slice(0, 10);
+    refreshTracker();
+  });
+
+  document.getElementById('jumpDateInput').addEventListener('change', (e) => {
+    if (!e.target.value) return;
+    state.refDate = e.target.value;
+    state.period = 'day';
+    document.querySelectorAll('.period-btn').forEach((b) => b.classList.toggle('active', b.dataset.period === 'day'));
+    refreshTracker();
+  });
+
+  document.getElementById('dailyList').addEventListener('click', (e) => {
+    const row = e.target.closest('[data-jump-day]');
+    if (!row) return;
+    state.refDate = row.dataset.jumpDay;
+    state.period = 'day';
+    document.querySelectorAll('.period-btn').forEach((b) => b.classList.toggle('active', b.dataset.period === 'day'));
     refreshTracker();
   });
 

@@ -65,6 +65,12 @@ function getPeriodRange(period, refDateStr) {
 
   const fmt = (d) => d.toISOString().slice(0, 10);
 
+  if (period === 'day') {
+    const start = new Date(Date.UTC(year, month, day));
+    const end = new Date(Date.UTC(year, month, day + 1));
+    return { period: 'day', startDate: fmt(start), endDate: fmt(end), label: fmt(start) };
+  }
+
   if (period === 'week') {
     const weekday = (base.getUTCDay() + 6) % 7; // Monday = 0
     const start = new Date(Date.UTC(year, month, day - weekday));
@@ -192,10 +198,10 @@ function createApiRouter(pool, customConfig = null) {
     }
   });
 
-  // Week / Month / Year Overview + Needs / Enjoyment / Savings / Other breakdown
+  // Day / Week / Month / Year Overview + Needs / Enjoyment / Savings / Other breakdown
   router.get('/overview', async (req, res) => {
     const trace = [];
-    const period = ['week', 'month', 'year'].includes(req.query.period) ? req.query.period : 'month';
+    const period = ['day', 'week', 'month', 'year'].includes(req.query.period) ? req.query.period : 'month';
     const range = getPeriodRange(period, req.query.refDate);
 
     try {
@@ -220,9 +226,25 @@ function createApiRouter(pool, customConfig = null) {
         trace
       );
 
-      // 2. Period-by-Period Breakdown (Week-wise, Month-wise, or Year-wise)
+      // 2. Period-by-Period Breakdown (Day-wise, Week-wise, Month-wise, or Year-wise)
       let timelineSql;
-      if (period === 'week') {
+      if (period === 'day') {
+        timelineSql = `
+          SELECT
+            t.occurred_on AS period_key,
+            DATE_FORMAT(t.occurred_on, '%a, %b %d, %Y') AS period_label,
+            SUM(CASE WHEN t.txn_type = 'income' THEN t.amount ELSE 0 END) AS money_in,
+            SUM(CASE WHEN t.txn_type = 'expense' THEN t.amount ELSE 0 END) AS money_spent,
+            SUM(CASE WHEN t.txn_type = 'savings' OR c.bucket = 'savings' THEN t.amount ELSE 0 END) AS saved,
+            SUM(CASE WHEN c.bucket = 'needs' THEN t.amount ELSE 0 END) AS needs_total,
+            SUM(CASE WHEN c.bucket = 'enjoyment' THEN t.amount ELSE 0 END) AS enjoyment_total,
+            SUM(CASE WHEN c.bucket = 'other' AND t.txn_type = 'expense' THEN t.amount ELSE 0 END) AS other_total
+          FROM transactions t
+          INNER JOIN categories c ON c.id = t.category_id
+          GROUP BY period_key, period_label
+          ORDER BY period_key DESC
+          LIMIT 14`;
+      } else if (period === 'week') {
         timelineSql = `
           SELECT
             DATE_SUB(t.occurred_on, INTERVAL WEEKDAY(t.occurred_on) DAY) AS period_key,
@@ -302,6 +324,31 @@ function createApiRouter(pool, customConfig = null) {
         trace
       );
 
+      // 4. Day-wise breakdown within the selected period
+      const [dailyBreakdown] = await tracedQuery(
+        pool,
+        `SELECT
+           t.occurred_on AS day_date,
+           DATE_FORMAT(t.occurred_on, '%a, %b %d') AS day_label,
+           SUM(CASE WHEN t.txn_type = 'income' THEN t.amount ELSE 0 END) AS money_in,
+           SUM(CASE WHEN t.txn_type = 'expense' THEN t.amount ELSE 0 END) AS money_spent,
+           SUM(CASE WHEN t.txn_type = 'savings' OR c.bucket = 'savings' THEN t.amount ELSE 0 END) AS saved,
+           SUM(CASE WHEN c.bucket = 'needs' THEN t.amount ELSE 0 END) AS needs_total,
+           SUM(CASE WHEN c.bucket = 'enjoyment' THEN t.amount ELSE 0 END) AS enjoyment_total,
+           SUM(CASE WHEN c.bucket = 'other' AND t.txn_type = 'expense' THEN t.amount ELSE 0 END) AS other_total,
+           COUNT(*) AS entry_count
+         FROM transactions t
+         INNER JOIN categories c ON c.id = t.category_id
+         WHERE t.occurred_on >= ?
+           AND t.occurred_on < ?
+         GROUP BY day_date, day_label
+         ORDER BY day_date DESC
+         LIMIT 31`,
+        [range.startDate, range.endDate],
+        `Day-by-Day Spending (${period})`,
+        trace
+      );
+
       const s = summaryRows[0] || {
         money_in: 0,
         money_spent: 0,
@@ -320,6 +367,7 @@ function createApiRouter(pool, customConfig = null) {
         summary: { ...s, left_over: leftOver },
         timeline,
         byCategory,
+        dailyBreakdown,
         _sqlTrace: trace
       });
     } catch (err) {
