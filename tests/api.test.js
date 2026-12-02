@@ -7,7 +7,37 @@ const http = require('node:http');
 const { validateReadOnlySql } = require('../src/utils/sqlGuard');
 const { splitSqlStatements } = require('../src/utils/sqlScriptRunner');
 const { createApp } = require('../src/app');
+const { getDbConfig } = require('../src/db');
 const { REQUIRED_TABLES, getPeriodRange } = require('../src/routes/api');
+
+test('getDbConfig supports MYSQL_URL and Railway MYSQLHOST env vars', () => {
+  const prevUrl = process.env.MYSQL_URL;
+  const prevHost = process.env.MYSQLHOST;
+  const prevDb = process.env.MYSQLDATABASE;
+  try {
+    process.env.MYSQL_URL = 'mysql://u1:p%40ss@cloud.example.com:4000/mydb?ssl=true';
+    const fromUrl = getDbConfig();
+    assert.equal(fromUrl.host, 'cloud.example.com');
+    assert.equal(fromUrl.port, 4000);
+    assert.equal(fromUrl.password, 'p@ss');
+    assert.equal(fromUrl.database, 'mydb');
+    assert.equal(fromUrl.ssl, true);
+
+    delete process.env.MYSQL_URL;
+    process.env.MYSQLHOST = 'mysql.railway.internal';
+    process.env.MYSQLDATABASE = 'railway';
+    const fromRailway = getDbConfig();
+    assert.equal(fromRailway.host, 'mysql.railway.internal');
+    assert.equal(fromRailway.database, 'railway');
+  } finally {
+    if (prevUrl !== undefined) process.env.MYSQL_URL = prevUrl;
+    else delete process.env.MYSQL_URL;
+    if (prevHost !== undefined) process.env.MYSQLHOST = prevHost;
+    else delete process.env.MYSQLHOST;
+    if (prevDb !== undefined) process.env.MYSQLDATABASE = prevDb;
+    else delete process.env.MYSQLDATABASE;
+  }
+});
 
 test('sqlGuard allows read-only queries and blocks write/DDL/stacked statements', () => {
   assert.equal(validateReadOnlySql('SELECT * FROM transactions;').valid, true);

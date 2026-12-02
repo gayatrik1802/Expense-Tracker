@@ -14,7 +14,6 @@ function splitSqlStatements(scriptText) {
   for (const rawLine of lines) {
     const trimmed = rawLine.trim();
 
-    // Skip pure single-line comments when buffer is empty
     if (!buffer.trim() && (trimmed.startsWith('--') || trimmed.startsWith('#') || trimmed === '')) {
       continue;
     }
@@ -31,7 +30,6 @@ function splitSqlStatements(scriptText) {
 
     buffer += rawLine + '\n';
 
-    // Check if the current buffer ends with the active delimiter
     const bufTrimmed = buffer.trimEnd();
     if (bufTrimmed.endsWith(delimiter)) {
       const stmt = bufTrimmed.slice(0, bufTrimmed.length - delimiter.length).trim();
@@ -50,21 +48,33 @@ function splitSqlStatements(scriptText) {
   return statements;
 }
 
-async function runSqlFile(connection, filePath) {
+async function runSqlFile(connection, filePath, { ignoreRoutineErrors = false } = {}) {
   const content = fs.readFileSync(filePath, 'utf8');
   const statements = splitSqlStatements(content);
+  let executed = 0;
+
   for (const stmt of statements) {
-    await connection.query(stmt);
+    const isRoutine = /^\s*CREATE\s+(TRIGGER|PROCEDURE|FUNCTION)\b/i.test(stmt);
+    try {
+      await connection.query(stmt);
+      executed++;
+    } catch (err) {
+      // Some managed cloud MySQL hosts disallow triggers/procedures without SUPER privilege
+      if (ignoreRoutineErrors && isRoutine) {
+        continue;
+      }
+      throw err;
+    }
   }
-  return statements.length;
+  return executed;
 }
 
 async function initializeDatabase(config) {
   const mysql = require('mysql2/promise');
   const dbName = config.database || 'expense_ledger';
 
-  if (!/^[a-zA-Z0-9_]+$/.test(dbName)) {
-    throw new Error('Invalid database name. Use only alphanumeric characters and underscores.');
+  if (!/^[a-zA-Z0-9_-]+$/.test(dbName)) {
+    throw new Error('Invalid database name. Use only letters, numbers, underscores, or hyphens.');
   }
 
   const baseOpts = {
@@ -91,15 +101,23 @@ async function initializeDatabase(config) {
   }
 
   try {
-
     const sqlDir = path.resolve(__dirname, '../../sql');
-    const files = ['01_schema.sql', '02_views_and_routines.sql', '04_seed_data.sql'];
     const summary = [];
 
-    for (const file of files) {
-      const count = await runSqlFile(conn, path.join(sqlDir, file));
-      summary.push({ file, statementsExecuted: count });
-    }
+    summary.push({
+      file: '01_schema.sql',
+      statementsExecuted: await runSqlFile(conn, path.join(sqlDir, '01_schema.sql'))
+    });
+    summary.push({
+      file: '02_views_and_routines.sql',
+      statementsExecuted: await runSqlFile(conn, path.join(sqlDir, '02_views_and_routines.sql'), {
+        ignoreRoutineErrors: true
+      })
+    });
+    summary.push({
+      file: '04_seed_data.sql',
+      statementsExecuted: await runSqlFile(conn, path.join(sqlDir, '04_seed_data.sql'))
+    });
 
     return { database: dbName, summary };
   } finally {

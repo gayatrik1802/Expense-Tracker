@@ -456,6 +456,23 @@ function createApiRouter(pool, customConfig = null) {
         'Save Entry (Trigger updates account balance)',
         trace
       );
+
+      // Fallback for cloud MySQL hosts that disallow triggers
+      const [trgRows] = await conn.query(
+        `SELECT 1 FROM INFORMATION_SCHEMA.TRIGGERS
+         WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME = 'trg_transactions_after_insert' LIMIT 1`
+      );
+      if (!trgRows.length) {
+        await conn.query(
+          `UPDATE accounts a
+           SET a.current_balance = a.initial_balance + COALESCE(
+             (SELECT SUM(t.signed_amount) FROM transactions t WHERE t.account_id = a.id), 0
+           )
+           WHERE a.id = ?`,
+          [Number(accountId)]
+        );
+      }
+
       await conn.commit();
       return res.status(201).json({ ok: true, id: txnRes.insertId, _sqlTrace: trace });
     } catch (err) {
@@ -477,6 +494,7 @@ function createApiRouter(pool, customConfig = null) {
     const conn = await pool.getConnection();
     try {
       await conn.beginTransaction();
+      const [existing] = await conn.query('SELECT account_id FROM transactions WHERE id = ?', [id]);
       const [delRes] = await tracedQuery(
         conn,
         `DELETE FROM transactions WHERE id = ?`,
@@ -488,6 +506,25 @@ function createApiRouter(pool, customConfig = null) {
         await conn.rollback();
         return res.status(404).json({ ok: false, error: 'Entry not found.', _sqlTrace: trace });
       }
+
+      // Fallback for cloud MySQL hosts that disallow triggers
+      if (existing.length) {
+        const [trgRows] = await conn.query(
+          `SELECT 1 FROM INFORMATION_SCHEMA.TRIGGERS
+           WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME = 'trg_transactions_after_delete' LIMIT 1`
+        );
+        if (!trgRows.length) {
+          await conn.query(
+            `UPDATE accounts a
+             SET a.current_balance = a.initial_balance + COALESCE(
+               (SELECT SUM(t.signed_amount) FROM transactions t WHERE t.account_id = a.id), 0
+             )
+             WHERE a.id = ?`,
+            [existing[0].account_id]
+          );
+        }
+      }
+
       await conn.commit();
       return res.json({ ok: true, _sqlTrace: trace });
     } catch (err) {

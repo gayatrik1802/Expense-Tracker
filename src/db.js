@@ -1,7 +1,7 @@
 const mysql = require('mysql2/promise');
 
 function getDbConfig() {
-  const urlStr = process.env.MYSQL_URL || process.env.DATABASE_URL;
+  const urlStr = process.env.MYSQL_URL || process.env.MYSQL_PUBLIC_URL || process.env.DATABASE_URL;
   if (urlStr) {
     try {
       const parsed = new URL(urlStr);
@@ -20,11 +20,11 @@ function getDbConfig() {
   }
 
   return {
-    host: process.env.DB_HOST || '127.0.0.1',
-    port: Number(process.env.DB_PORT || 3306),
-    user: process.env.DB_USER || 'root',
-    password: process.env.DB_PASSWORD || '',
-    database: process.env.DB_NAME || 'expense_ledger',
+    host: process.env.DB_HOST || process.env.MYSQLHOST || '127.0.0.1',
+    port: Number(process.env.DB_PORT || process.env.MYSQLPORT || 3306),
+    user: process.env.DB_USER || process.env.MYSQLUSER || 'root',
+    password: process.env.DB_PASSWORD || process.env.MYSQLPASSWORD || '',
+    database: process.env.DB_NAME || process.env.MYSQLDATABASE || 'expense_ledger',
     ssl: process.env.DB_SSL === 'true'
   };
 }
