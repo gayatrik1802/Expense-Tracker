@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>myexpenses — Smart Money Manager</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="3" width="8" height="8" rx="3" fill="currentColor" />
+            <rect x="13" y="3" width="8" height="8" rx="4" fill="currentColor" opacity="0.45" />
+            <rect x="3" y="13" width="18" height="8" rx="3.5" fill="currentColor" opacity="0.82" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title-row">
+            <span class="brand-mark">myexpenses</span>
+            <span class="brand-tag">manager</span>
+          </div>
+          <span class="brand-sub">minimal money &amp; savings tracker</span>
+        </div>
+      </div>
+
+      <div class="period-pills" role="group" aria-label="View by period">
+        <button class="period-btn" data-period="week" type="button">Week</button>
+        <button class="period-btn active" data-period="month" type="button">Month</button>
+        <button class="period-btn" data-period="year" type="button">Year</button>
+      </div>
+
+      <div id="dbStatusPill" class="status-pill status-checking" title="MySQL Connection Status">
+        <span class="dot"></span>
+        <span id="dbStatusText">Connecting…</span>
+      </div>
+    </header>
+
+    <!-- Setup Banner (shown only if MySQL is offline or needs table setup) -->
+    <section id="setupBanner" class="setup-banner hidden" aria-live="polite">
+      <h2 id="setupTitle">Database Setup</h2>
+      <p id="setupMessage"></p>
+      <pre id="setupCode" class="code-block"></pre>
+      <div class="setup-actions">
+        <button id="btnRetryHealth" class="btn btn-secondary" type="button">Try Again</button>
+        <button id="btnInitDb" class="btn btn-primary hidden" type="button">Create Tables &amp; Sample Data</button>
+      </div>
+    </section>
+
+    <main class="main-content">
+      <!-- 1. Situated & User-Added Quotes FIRST -->
+      <section class="quote-bento" aria-label="Money Quotes">
+        <div class="quote-top">
+          <span id="quoteMoodPill" class="vibe-pill">Daily Mindful Note</span>
+          <div class="quote-actions">
+            <button id="btnNextQuote" class="btn btn-ghost btn-sm" type="button">Shuffle</button>
+            <button id="btnToggleQuoteForm" class="btn btn-secondary btn-sm" type="button">+ Add Quote</button>
+          </div>
+        </div>
+
+        <blockquote class="quote-body">
+          <span class="quote-mark" aria-hidden="true">“</span>
+          <span id="quoteText" class="quote-text">Where your money flows is where your priorities live.</span>
+        </blockquote>
+        <div id="quoteAuthor" class="quote-author">— myexpenses</div>
+
+        <div id="quoteDrawer" class="quote-drawer hidden">
+          <form id="quoteForm" class="quote-form">
+            <input id="quoteInput" type="text" maxlength="240" placeholder="Write a quote or reminder for yourself…" required aria-label="Quote text" />
+            <input id="quoteAuthorInput" type="text" maxlength="80" placeholder="By (optional)" aria-label="Author" />
+            <select id="quoteMoodInput" aria-label="When to show this quote">
+              <option value="general">Anytime</option>
+              <option value="savings">When Saving</option>
+              <option value="needs">When on Needs</option>
+              <option value="enjoyment">When on Enjoyment</option>
+              <option value="overspent">When Overspent</option>
+            </select>
+            <button type="submit" class="btn btn-primary">Save</button>
+          </form>
+          <div id="customQuotesList" class="custom-quotes-list"></div>
+        </div>
+      </section>
+
+      <!-- 2. Fresh Slate Wallets & Set Main Account -->
+      <section class="card wallets-card" aria-label="Accounts Setup">
+        <div class="card-head">
+          <div>
+            <h2>Accounts &amp; Starting Slate</h2>
+            <span class="hint-text">Main Account, Savings Vault &amp; Cash start at $0.00 — customize anytime</span>
+          </div>
+          <div class="wallet-actions">
+            <button id="btnToggleAccountEdit" class="btn btn-secondary btn-sm" type="button">Set Main Account</button>
+            <button id="btnFreshSlate" class="btn btn-ghost btn-sm" type="button" title="Reset balances &amp; clear entries to $0.00">Fresh Slate ($0.00)</button>
+          </div>
+        </div>
+
+        <div id="walletsStrip" class="wallets-strip"></div>
+
+        <form id="accountSetupForm" class="account-setup-form hidden">
+          <select id="editAccountSelect" aria-label="Select Account"></select>
+          <input id="editAccountName" type="text" maxlength="80" placeholder="Account name (e.g. Main Account)" required aria-label="Account Name" />
+          <input id="editAccountBalance" type="number" step="0.01" min="0" placeholder="Starting balance ($0.00)" required aria-label="Starting Balance" />
+          <button type="submit" class="btn btn-primary">Save Account</button>
+        </form>
+      </section>
+
+      <!-- 3. 50 / 30 / 20 Rule & Smart Content Boxes -->
+      <div class="content-boxes-grid">
+        <div class="content-box box-pulse">
+          <span class="box-kicker">50 / 30 / 20 Rule</span>
+          <div id="pulseRuleTitle" class="box-title">Fresh Slate</div>
+          <p id="pulseRuleDesc" class="box-desc">50% Needs · 30% Enjoyment · 20% Savings. Log an entry to check your balance.</p>
+        </div>
+
+        <div class="content-box box-top">
+          <span class="box-kicker">Biggest Category</span>
+          <div id="pulseTopCat" class="box-title">—</div>
+          <p id="pulseTopDesc" class="box-desc">Your highest spend or savings area in this period.</p>
+        </div>
+
+        <div class="content-box box-pace">
+          <span class="box-kicker">Daily Pace</span>
+          <div id="pulseDailyAvg" class="box-title">$0.00 / day</div>
+          <p id="pulseDailyDesc" class="box-desc">Average daily spending across this period.</p>
+        </div>
+      </div>
+
+      <!-- 4. Period Navigation Bar -->
+      <div class="period-nav-row">
+        <div class="period-heading">
+          <span class="eyebrow">Overview</span>
+          <h1 id="periodLabel" class="period-title">—</h1>
+        </div>
+        <div class="period-nav">
+          <button id="btnPrevPeriod" class="icon-btn" type="button" title="Previous">‹</button>
+          <button id="btnTodayPeriod" class="btn btn-ghost btn-sm" type="button">Current</button>
+          <button id="btnNextPeriod" class="icon-btn" type="button" title="Next">›</button>
+        </div>
+      </div>
+
+      <!-- 5. Hero Bento Summary -->
+      <div class="hero-bento">
+        <div class="hero-main">
+          <div class="hero-top">
+            <span class="hero-eyebrow">What's Left</span>
+            <span id="savingsRatePill" class="vibe-pill">0% saved</span>
+          </div>
+          <div id="kpiLeft" class="hero-number">$0.00</div>
+          <div class="mix-bar-wrap">
+            <div class="mix-bar">
+              <div id="mixNeeds" class="mix-seg seg-needs" style="width: 0%"></div>
+              <div id="mixEnjoy" class="mix-seg seg-enjoy" style="width: 0%"></div>
+              <div id="mixSavings" class="mix-seg seg-savings" style="width: 0%"></div>
+              <div id="mixOther" class="mix-seg seg-other" style="width: 0%"></div>
+            </div>
+            <div class="mix-legend">
+              <span><i class="leg-dot seg-needs"></i>Needs</span>
+              <span><i class="leg-dot seg-enjoy"></i>Enjoyment</span>
+              <span><i class="leg-dot seg-savings"></i>Savings</span>
+              <span><i class="leg-dot seg-other"></i>Other</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-stats">
+          <div class="stat-tile tone-in">
+            <span class="stat-label">Money In</span>
+            <span id="kpiIncome" class="stat-val">$0.00</span>
+          </div>
+          <div class="stat-tile tone-out">
+            <span class="stat-label">Total Spent</span>
+            <span id="kpiSpent" class="stat-val">$0.00</span>
+          </div>
+          <div class="stat-tile tone-save">
+            <span class="stat-label">Savings</span>
+            <span id="kpiSaved" class="stat-val">$0.00</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6. 4 Tonal Bucket Cards: Needs, Enjoyment, Savings, Other Things -->
+      <div class="bucket-grid">
+        <button class="bucket-card tone-card-needs" data-bucket-filter="needs" type="button">
+          <div class="bucket-head">
+            <span class="bucket-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            </span>
+            <span id="bucketNeedsPct" class="bucket-pct">0%</span>
+          </div>
+          <div class="bucket-name">Needs</div>
+          <div id="bucketNeedsVal" class="bucket-amount">$0.00</div>
+          <div class="bucket-track"><div id="bucketNeedsBar" class="bucket-fill fill-needs"></div></div>
+          <span class="bucket-hint">Rent, groceries, bills</span>
+        </button>
+
+        <button class="bucket-card tone-card-enjoy" data-bucket-filter="enjoyment" type="button">
+          <div class="bucket-head">
+            <span class="bucket-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>
+            </span>
+            <span id="bucketEnjoyPct" class="bucket-pct">0%</span>
+          </div>
+          <div class="bucket-name">Enjoyment</div>
+          <div id="bucketEnjoyVal" class="bucket-amount">$0.00</div>
+          <div class="bucket-track"><div id="bucketEnjoyBar" class="bucket-fill fill-enjoy"></div></div>
+          <span class="bucket-hint">Coffee, dining, fun</span>
+        </button>
+
+        <button class="bucket-card tone-card-savings" data-bucket-filter="savings" type="button">
+          <div class="bucket-head">
+            <span class="bucket-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+            </span>
+            <span id="bucketSavingsPct" class="bucket-pct">0%</span>
+          </div>
+          <div class="bucket-name">Savings</div>
+          <div id="bucketSavingsVal" class="bucket-amount">$0.00</div>
+          <div class="bucket-track"><div id="bucketSavingsBar" class="bucket-fill fill-savings"></div></div>
+          <span class="bucket-hint">Emergency, goals, invest</span>
+        </button>
+
+        <button class="bucket-card tone-card-other" data-bucket-filter="other" type="button">
+          <div class="bucket-head">
+            <span class="bucket-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+            </span>
+            <span id="bucketOtherPct" class="bucket-pct">0%</span>
+          </div>
+          <div class="bucket-name">Other Things</div>
+          <div id="bucketOtherVal" class="bucket-amount">$0.00</div>
+          <div class="bucket-track"><div id="bucketOtherBar" class="bucket-fill fill-other"></div></div>
+          <span class="bucket-hint">Misc &amp; unexpected</span>
+        </button>
+      </div>
+
+      <!-- Quick Add Composer -->
+      <div class="card composer-card">
+        <div class="card-head">
+          <div class="type-pills" role="group" aria-label="Entry type">
+            <button class="type-pill active" data-entry-type="expense" type="button">Expense</button>
+            <button class="type-pill" data-entry-type="savings" type="button">Savings</button>
+            <button class="type-pill" data-entry-type="income" type="button">Income</button>
+          </div>
+          <span class="hint-text">Quick log · updates wallet balance automatically</span>
+        </div>
+
+        <form id="entryForm" class="entry-form">
+          <select id="entryCategory" required aria-label="Category"></select>
+          <input id="entryAmount" type="number" step="0.01" min="0.01" placeholder="$0.00" required aria-label="Amount" />
+          <input id="entryDate" type="date" required aria-label="Date" />
+          <select id="entryAccount" required aria-label="Wallet"></select>
+          <input id="entryNote" type="text" placeholder="Add a short note…" aria-label="Note" />
+          <button type="submit" class="btn btn-primary">Add</button>
+        </form>
+      </div>
+
+      <!-- Timeline Breakdown (Week-wise / Month-wise / Year-wise) -->
+      <div class="card">
+        <div class="card-head">
+          <h2 id="timelineTitle">Month-by-Month Breakdown</h2>
+          <span class="hint-text">Compare Money In, Spent, Needs, Enjoyment &amp; Savings</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Period</th>
+                <th class="num">Money In</th>
+                <th class="num">Spent</th>
+                <th class="num">Needs</th>
+                <th class="num">Enjoyment</th>
+                <th class="num">Savings</th>
+                <th class="num">Other</th>
+              </tr>
+            </thead>
+            <tbody id="timelineBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Activity Feed -->
+      <div class="card">
+        <div class="card-head">
+          <div class="filter-pills" id="bucketFilterPills">
+            <button class="filter-pill active" data-bucket="" type="button">All</button>
+            <button class="filter-pill" data-bucket="needs" type="button">Needs</button>
+            <button class="filter-pill" data-bucket="enjoyment" type="button">Enjoyment</button>
+            <button class="filter-pill" data-bucket="savings" type="button">Savings</button>
+            <button class="filter-pill" data-bucket="other" type="button">Other</button>
+            <button class="filter-pill" data-bucket="income" type="button">Income</button>
+          </div>
+          <input id="filterSearch" class="search-input" type="search" placeholder="Search notes or category…" aria-label="Search" />
+        </div>
+
+        <div id="entriesFeed" class="entries-feed"></div>
+
+        <div class="table-footer">
+          <span class="hint-text">Newest entries first</span>
+          <button id="btnLoadMore" class="btn btn-secondary hidden" type="button">Show Older</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
