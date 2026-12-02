@@ -42,7 +42,8 @@ function createDbPool(overrideConfig = {}) {
     queueLimit: 0,
     decimalNumbers: true,
     dateStrings: true,
-    multipleStatements: false
+    multipleStatements: false,
+    allowPublicKeyRetrieval: true
   };
   if (cfg.ssl) {
     poolOpts.ssl = { rejectUnauthorized: false };

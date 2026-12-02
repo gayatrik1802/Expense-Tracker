@@ -82,7 +82,8 @@ async function initializeDatabase(config) {
     port: Number(config.port),
     user: config.user,
     password: config.password,
-    multipleStatements: false
+    multipleStatements: false,
+    allowPublicKeyRetrieval: true
   };
   if (config.ssl) {
     baseOpts.ssl = { rejectUnauthorized: false };
