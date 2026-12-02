@@ -130,10 +130,15 @@ function createApiRouter(pool, customConfig = null) {
         _sqlTrace: trace
       });
     } catch (err) {
+      const msg =
+        err.message ||
+        (Array.isArray(err.errors) && err.errors.map((e) => e.message || e.code).filter(Boolean).join('; ')) ||
+        err.code ||
+        'MySQL connection error';
       return res.status(503).json({
         ok: false,
         mysqlConnected: false,
-        error: err.message,
+        error: msg,
         code: err.code || 'CONNECTION_ERROR',
         config: {
           host: dbCfg.host,
