@@ -29,3 +29,6 @@ git push -u origin main
 2. Provision a MySQL database (e.g. **Railway MySQL**, **Aiven for MySQL**, or **TiDB Cloud Serverless**).
 3. Add the database environment variables in your host's dashboard (`MYSQL_URL` or `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, and `DB_SSL=true` if required by your DB provider).
 4. Open your deployed URL and click **"Create Tables & Sample Data"** in the setup banner (or run `npm run db:init` once against the cloud DB).
+
+## LIVE DEMO
+Check out the deployed app on : https://expense-tracker-production-c8ec4ac3.up.railway.app/
